@@ -1,12 +1,36 @@
 name: Release
 
-# Triggered by pushing a version tag. Tags track the Apple OS/Xcode release this build targets (its CLAUDE.md "Current
-# state" entry), not semantic versioning, e.g.:
-#   git tag v27.0 && git push origin v27.0
+# Publishes a version through both channels:
+#   - Mac App Store: the `FetchThings` target, signed with Apple Distribution and uploaded to App Store Connect
+#     (it then appears in TestFlight; submitting it for review is done by hand in App Store Connect).
+#   - GitHub: the `FetchThingsDirect` target (the same app plus Sparkle), signed with Developer ID, notarized, packed in a
+#     .dmg and attached to a GitHub release together with the signed `appcast.xml` Sparkle reads for updates.
+#
+# Triggered by pushing a version tag. Tags track the Apple OS/Xcode release this build targets (see CLAUDE.md), not
+# semantic versioning:
+#   git tag v27.1 && git push origin v27.1
+# Run it by hand (Actions > Release > Run workflow) for a dry run: everything is built, signed and notarized, nothing is
+# uploaded or published; the .dmg and .pkg are kept as workflow artifacts.
+#
+# Secrets (Settings > Secrets and variables > Actions; how to make each one is in CLAUDE.md, "Releasing"):
+#   APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY (.p8 contents): uploads and notarization
+#   DEVELOPER_ID_CERT_P12 / _PASSWORD: Developer ID Application certificate (base64 .p12)
+#   APPLE_DISTRIBUTION_CERT_P12 / _PASSWORD: Apple Distribution certificate (base64 .p12)
+#   MAC_INSTALLER_CERT_P12 / _PASSWORD: 3rd Party Mac Developer Installer certificate (base64 .p12)
+#   MAS_PROVISIONING_PROFILE: the Mac App Store provisioning profile for com.oguzkaragoz.FetchThings (base64)
+#   SPARKLE_ED_PRIVATE_KEY: the private EdDSA key that signs updates (`generate_keys -x`)
+#   KEYCHAIN_PASSWORD: any random string, for the temporary keychain
+
 on:
   push:
     tags:
       - 'v*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to build (dry run, nothing is published)
+        required: true
+        default: '0.0'
 
 permissions:
   contents: write
@@ -15,41 +39,61 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  TEAM_ID: 9B6GHG6F78
+  BUNDLE_ID: com.oguzkaragoz.FetchThings
+
 jobs:
-  release:
-    # Pinned to the Xcode 27 preview image so CI matches the toolchain this project is
-    # built with (Swift 6.4, see CLAUDE.md). Once Xcode 27 is the GA default, switch this
-    # to `macos-latest` (or pin an explicit macOS/Xcode combo via setup-xcode).
-    runs-on: xcode-27
-    timeout-minutes: 60
-
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      build: ${{ steps.v.outputs.build }}
+      publish: ${{ steps.v.outputs.publish }}
+      tag: ${{ steps.v.outputs.tag }}
     steps:
-      - name: Check out
-        uses: actions/checkout@v4
+      - id: v
+        env:
+          # Through the environment, not interpolated into the script: a typed value must never run as shell.
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            tag="${GITHUB_REF_NAME}"
+            version="${tag#v}"
+            publish=true
+          else
+            tag=""
+            version="$REQUESTED_VERSION"
+            publish=false
+          fi
+          # App Store Connect accepts only numbers and dots ("27.1", "27.1.2"), so a tag like v27.1-beta fails here,
+          # before anything is built.
+          if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
+            echo "::error::Version '$version' must look like 27.1 or 27.1.2"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # The build number must go up with every upload to App Store Connect, and Sparkle compares it to decide
+          # whether a version is newer. The run number of this workflow only ever goes up.
+          echo "build=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+  test:
+    # The macOS jobs run on the Xcode 27 image so CI matches the toolchain this project is built with (Swift 6.4, see
+    # CLAUDE.md). App Store Connect only accepts builds made with a released Xcode: keep them on a GA image.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
       - name: Install XcodeGen
         run: brew install xcodegen
-
       - name: Generate Xcode project
         run: xcodegen generate
-
-      - name: Derive version from tag
-        id: version
-        run: |
-          tag="${GITHUB_REF_NAME}"
-          version="${tag#v}"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [[ "$version" == *-* ]]; then
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Test engine (DownloadKit)
         working-directory: DownloadKit
         run: swift test
-
       - name: Test app
         run: |
           xcodebuild test \
@@ -58,52 +102,274 @@ jobs:
             -destination 'platform=macOS' \
             -derivedDataPath build/DerivedData
 
+  github:
+    name: GitHub (.dmg, Sparkle)
+    needs: [version, test]
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      BUILD: ${{ needs.version.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Import the Developer ID certificate
+        env:
+          CERT_P12: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: .github/scripts/import-certificates.sh "$CERT_P12:$CERT_PASSWORD"
+
+      - name: Write the App Store Connect API key
+        env:
+          API_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$API_KEY" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/keys/AuthKey.p8"
+
       - name: Archive
         run: |
+          set -euo pipefail
+          xcodebuild archive \
+            -project FetchThings.xcodeproj \
+            -scheme FetchThingsDirect \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -archivePath build/Direct.xcarchive \
+            -derivedDataPath build/DirectDerivedData \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Developer ID Application" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            OTHER_CODE_SIGN_FLAGS="--timestamp --keychain $RUNNER_TEMP/build.keychain-db"
+          # Sparkle refuses every update without the public key, so a build without one must not ship.
+          key=$(plutil -extract SUPublicEDKey raw build/Direct.xcarchive/Products/Applications/FetchThings.app/Contents/Info.plist)
+          if [[ -z "$key" ]]; then
+            echo "::error::SPARKLE_PUBLIC_ED_KEY is empty in project.yml"; exit 1
+          fi
+
+      - name: Export with Developer ID
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/ExportDirect.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>developer-id</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Developer ID Application</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath build/Direct.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportDirect.plist" \
+            -exportPath build/DirectExport
+          codesign --verify --deep --strict --verbose=2 build/DirectExport/FetchThings.app
+
+      - name: Build and sign the .dmg
+        id: dmg
+        run: |
+          set -euo pipefail
+          staging="build/dmg-root"
+          rm -rf "$staging"
+          mkdir -p "$staging" build/updates
+          ditto build/DirectExport/FetchThings.app "$staging/FetchThings.app"
+          ln -s /Applications "$staging/Applications"
+          dmg="build/updates/FetchThings-$VERSION.dmg"
+          hdiutil create -volname "FetchThings" -srcfolder "$staging" -ov -format UDZO "$dmg"
+          codesign --sign "Developer ID Application" --timestamp --keychain "$RUNNER_TEMP/build.keychain-db" "$dmg"
+          echo "path=$dmg" >> "$GITHUB_OUTPUT"
+
+      - name: Notarize and staple
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          dmg="${{ steps.dmg.outputs.path }}"
+          xcrun notarytool submit "$dmg" \
+            --key "$RUNNER_TEMP/keys/AuthKey.p8" --key-id "$KEY_ID" --issuer "$ISSUER_ID" \
+            --wait --timeout 30m --output-format json | tee build/notarization.json
+          status=$(plutil -extract status raw build/notarization.json)
+          if [[ "$status" != "Accepted" ]]; then
+            id=$(plutil -extract id raw build/notarization.json)
+            xcrun notarytool log "$id" --key "$RUNNER_TEMP/keys/AuthKey.p8" --key-id "$KEY_ID" --issuer "$ISSUER_ID"
+            echo "::error::Notarization finished with status $status"
+            exit 1
+          fi
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+          (cd build/updates && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
+
+      - name: Make the appcast
+        env:
+          SPARKLE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          tools=build/DirectDerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin
+          # Only the new .dmg is in build/updates, so the appcast lists only this version: every older copy updates
+          # straight to it. A dry run has no tag; its URL is a placeholder and the appcast is not published.
+          prefix="https://github.com/${{ github.repository }}/releases/download/${TAG:-dry-run}/"
+          mkdir -p build/appcast-input
+          cp build/updates/*.dmg build/appcast-input/
+          printf '%s' "$SPARKLE_KEY" | "$tools/generate_appcast" \
+            --ed-key-file - \
+            --download-url-prefix "$prefix" \
+            --link "https://github.com/${{ github.repository }}" \
+            -o build/updates/appcast.xml \
+            build/appcast-input
+          cat build/updates/appcast.xml
+
+      - name: Keep the files of a dry run
+        if: needs.version.outputs.publish != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FetchThings-${{ env.VERSION }}-github
+          path: build/updates/
+
+      - name: Publish the GitHub release
+        if: needs.version.outputs.publish == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          gh release create "$TAG" build/updates/*.dmg build/updates/*.sha256 build/updates/appcast.xml \
+            --title "FetchThings $VERSION" \
+            --generate-notes
+
+      - name: Remove the keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
+
+  appstore:
+    name: Mac App Store
+    needs: [version, test]
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      BUILD: ${{ needs.version.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Import the distribution certificates
+        env:
+          DIST_P12: ${{ secrets.APPLE_DISTRIBUTION_CERT_P12 }}
+          DIST_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_CERT_PASSWORD }}
+          INSTALLER_P12: ${{ secrets.MAC_INSTALLER_CERT_P12 }}
+          INSTALLER_PASSWORD: ${{ secrets.MAC_INSTALLER_CERT_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: .github/scripts/import-certificates.sh "$DIST_P12:$DIST_PASSWORD" "$INSTALLER_P12:$INSTALLER_PASSWORD"
+
+      - name: Install the provisioning profile
+        id: profile
+        env:
+          PROFILE: ${{ secrets.MAS_PROVISIONING_PROFILE }}
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/profile.provisionprofile"
+          printf '%s' "$PROFILE" | base64 --decode > "$file"
+          security cms -D -i "$file" > "$RUNNER_TEMP/profile.plist"
+          uuid=$(plutil -extract UUID raw "$RUNNER_TEMP/profile.plist")
+          name=$(plutil -extract Name raw "$RUNNER_TEMP/profile.plist")
+          for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+            mkdir -p "$dir"
+            cp "$file" "$dir/$uuid.provisionprofile"
+          done
+          echo "uuid=$uuid" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Write the App Store Connect API key
+        env:
+          API_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$API_KEY" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/keys/AuthKey.p8"
+
+      - name: Archive
+        run: |
+          set -euo pipefail
           xcodebuild archive \
             -project FetchThings.xcodeproj \
             -scheme FetchThings \
             -configuration Release \
             -destination 'generic/platform=macOS' \
-            -archivePath build/FetchThings.xcarchive \
-            -derivedDataPath build/DerivedData \
-            MARKETING_VERSION="${{ steps.version.outputs.version }}" \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}"
-          # No Developer ID is configured yet (see CLAUDE.md), so this produces the same
-          # ad-hoc signed build (CODE_SIGN_IDENTITY "-") that local builds already use.
-          # -exportArchive would require an export-options plist tied to a signing identity,
-          # so the already-built app is taken straight out of the archive's Products folder.
+            -archivePath build/AppStore.xcarchive \
+            -derivedDataPath build/AppStoreDerivedData \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            MAS_PROVISIONING_PROFILE="${{ steps.profile.outputs.name }}" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $RUNNER_TEMP/build.keychain-db"
+          # The App Store build must not carry Sparkle or the direct build's entitlement exceptions.
+          app=build/AppStore.xcarchive/Products/Applications/FetchThings.app
+          if [[ -e "$app/Contents/Frameworks/Sparkle.framework" ]]; then
+            echo "::error::Sparkle ended up in the App Store build"; exit 1
+          fi
+          if codesign -d --entitlements - "$app" 2>/dev/null | grep -q temporary-exception; then
+            echo "::error::The App Store build has a temporary entitlement exception"; exit 1
+          fi
 
-      - name: Build .dmg
-        id: dmg
+      - name: Export, and upload to App Store Connect
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          PUBLISH: ${{ needs.version.outputs.publish }}
         run: |
           set -euo pipefail
-          app="build/FetchThings.xcarchive/Products/Applications/FetchThings.app"
-          staging="build/dmg-root"
-          rm -rf "$staging"
-          mkdir -p "$staging"
-          cp -R "$app" "$staging/"
-          ln -s /Applications "$staging/Applications"
+          # A dry run exports the signed .pkg; a release uploads it.
+          destination=$([[ "$PUBLISH" == "true" ]] && echo upload || echo export)
+          cat > "$RUNNER_TEMP/ExportAppStore.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>$destination</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>installerSigningCertificate</key><string>3rd Party Mac Developer Installer</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>$BUNDLE_ID</key><string>${{ steps.profile.outputs.uuid }}</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath build/AppStore.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportAppStore.plist" \
+            -exportPath build/AppStoreExport \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
 
-          name="FetchThings-${{ steps.version.outputs.version }}"
-          dmg="build/$name.dmg"
-          hdiutil create -volname "FetchThings" -srcfolder "$staging" -ov -format UDZO "$dmg"
-          shasum -a 256 "$dmg" > "$dmg.sha256"
+      - name: Keep the files of a dry run
+        if: needs.version.outputs.publish != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FetchThings-${{ env.VERSION }}-appstore
+          path: build/AppStoreExport/
 
-          echo "dmg_path=$dmg" >> "$GITHUB_OUTPUT"
-          echo "checksum_path=$dmg.sha256" >> "$GITHUB_OUTPUT"
-
-      - name: Create GitHub release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          prerelease_flag=""
-          if [[ "${{ steps.version.outputs.prerelease }}" == "true" ]]; then
-            prerelease_flag="--prerelease"
-          fi
-          gh release create "${{ steps.version.outputs.tag }}" \
-            "${{ steps.dmg.outputs.dmg_path }}" \
-            "${{ steps.dmg.outputs.checksum_path }}" \
-            --title "FetchThings ${{ steps.version.outputs.version }}" \
-            --generate-notes \
-            $prerelease_flag
+      - name: Remove the keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true

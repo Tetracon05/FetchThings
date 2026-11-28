@@ -475,6 +475,26 @@
         }
       }
     },
+    "Check for Updates…" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncellemeleri Denetle…"
+          }
+        }
+      }
+    },
+    "Check for updates automatically" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncellemeleri otomatik denetle"
+          }
+        }
+      }
+    },
     "Checksum" : {
       "localizations" : {
         "tr" : {
@@ -1241,6 +1261,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ağ"
+          }
+        }
+      }
+    },
+    "New versions are downloaded from GitHub and installed when you agree." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni sürümler GitHub’dan indirilir ve siz onaylayınca yüklenir."
           }
         }
       }
@@ -2158,6 +2188,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sınırsız"
+          }
+        }
+      }
+    },
+    "Updates" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncellemeler"
           }
         }
       }

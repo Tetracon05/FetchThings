@@ -12,7 +12,12 @@ struct FetchThingsApp: App {
                 .frame(minWidth: MainWindowLayout.minWindowWidth, minHeight: MainWindowLayout.minWindowHeight)
         }
         .defaultSize(width: 1100, height: 640)
-        .commands { DownloadCommands(model: model) }
+        .commands {
+            DownloadCommands(model: model)
+            #if DIRECT_DISTRIBUTION
+            UpdateCommands(updater: .shared)
+            #endif
+        }
 
         Settings {
             SettingsView(model: model)
