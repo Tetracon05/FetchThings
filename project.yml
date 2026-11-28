@@ -1,7 +1,7 @@
 name: FetchThings
 
 options:
-  bundleIdPrefix: com.example
+  bundleIdPrefix: com.oguzkaragoz
   deploymentTarget:
     macOS: "15.0"
   createIntermediateGroups: true
@@ -18,7 +18,9 @@ settings:
     MACOSX_DEPLOYMENT_TARGET: "15.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
-    # Local builds are ad-hoc signed. Set DEVELOPMENT_TEAM and a Developer ID identity to distribute.
+    # Local builds are still ad-hoc signed. The team is set so the App Store signing switch (Apple Distribution,
+    # automatic profiles) only needs CODE_SIGN_STYLE and CODE_SIGN_IDENTITY changed.
+    DEVELOPMENT_TEAM: 9B6GHG6F78
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
     ENABLE_HARDENED_RUNTIME: YES
@@ -51,7 +53,7 @@ targets:
         CFBundleLocalizations: [en, tr]
         LSApplicationCategoryType: public.app-category.utilities
         LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
-        NSHumanReadableCopyright: ""
+        NSHumanReadableCopyright: "© 2026 Oğuz Karagöz"
         # A download manager has to fetch plain http:// links.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
@@ -84,7 +86,7 @@ targets:
         com.apple.security.app-sandbox: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.FetchThings
+        PRODUCT_BUNDLE_IDENTIFIER: com.oguzkaragoz.FetchThings
         PRODUCT_NAME: FetchThings
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: FetchThings
@@ -99,7 +101,7 @@ targets:
       - target: FetchThings
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.FetchThingsTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.oguzkaragoz.FetchThingsTests
         GENERATE_INFOPLIST_FILE: YES
         BUNDLE_LOADER: "$(TEST_HOST)"
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/FetchThings.app/Contents/MacOS/FetchThings"

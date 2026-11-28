@@ -320,9 +320,11 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					2B7603681967FEC3B9BE2A96 = {
+						DevelopmentTeam = 9B6GHG6F78;
 						ProvisioningStyle = Manual;
 					};
 					3822BEBE5A16B4EF4BE26EF5 = {
+						DevelopmentTeam = 9B6GHG6F78;
 						ProvisioningStyle = Manual;
 					};
 				};
@@ -448,7 +450,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.FetchThingsTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oguzkaragoz.FetchThingsTests;
 				SDKROOT = macosx;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FetchThings.app/Contents/MacOS/FetchThings";
 			};
@@ -466,7 +468,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.FetchThings;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oguzkaragoz.FetchThings;
 				PRODUCT_NAME = FetchThings;
 				SDKROOT = macosx;
 			};
@@ -484,7 +486,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.FetchThings;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oguzkaragoz.FetchThings;
 				PRODUCT_NAME = FetchThings;
 				SDKROOT = macosx;
 			};
@@ -528,6 +530,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 9B6GHG6F78;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -566,7 +569,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.FetchThingsTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oguzkaragoz.FetchThingsTests;
 				SDKROOT = macosx;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FetchThings.app/Contents/MacOS/FetchThings";
 			};
@@ -610,6 +613,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 9B6GHG6F78;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
