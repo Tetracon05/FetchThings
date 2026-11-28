@@ -5,7 +5,7 @@ import Observation
 import OSLog
 import UniformTypeIdentifiers
 
-private let log = Logger(subsystem: "com.example.FetchThings", category: "model")
+private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.oguzkaragoz.FetchThings", category: "model")
 
 /// Everything the window shows, and every action it can take. The engine's events are batched, so the
 /// views are refreshed a few times a second instead of on every progress tick.

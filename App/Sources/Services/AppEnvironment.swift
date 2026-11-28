@@ -26,7 +26,7 @@ enum AppEnvironment {
     }
 
     static func makeModel() -> AppModel {
-        let bundleID = Bundle.main.bundleIdentifier ?? "com.example.FetchThings"
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.oguzkaragoz.FetchThings"
         let defaults: UserDefaults
         let jobsDirectory: URL
         let secrets: any SecretStore

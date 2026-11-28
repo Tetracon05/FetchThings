@@ -6,7 +6,7 @@ import Testing
 @Suite("Keychain secret store", .serialized)
 struct KeychainSecretStoreTests {
     private func makeStore() -> KeychainSecretStore {
-        KeychainSecretStore(service: "com.example.FetchThingsTests.\(UUID().uuidString)")
+        KeychainSecretStore(service: "com.oguzkaragoz.FetchThingsTests.\(UUID().uuidString)")
     }
 
     private let secrets = SensitiveOptions(
