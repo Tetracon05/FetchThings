@@ -35,7 +35,7 @@ struct AddDownloadSheet: View {
         // Translucent, so the glass surfaces have something to refract.
         .presentationBackground(.regularMaterial)
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
-            if case .success(let url) = result { model.draft.folder = url }
+            if case .success(let url) = result { model.chooseDraftFolder(url) }
         }
         .interactiveDismissDisabled(isAdding)
         .animation(.smooth(duration: 0.3), value: model.draft.links)

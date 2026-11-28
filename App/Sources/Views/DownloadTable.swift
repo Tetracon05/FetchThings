@@ -101,6 +101,9 @@ struct DownloadTable: View {
             if targets.contains(where: \.isPausable) {
                 Button("Pause") { model.pause(ids) }
             }
+            if targets.contains(where: model.needsFolderAccess) {
+                Button("Grant Access to Folder…") { model.grantFolderAccess(ids) }
+            }
             if targets.contains(where: \.isResumable) {
                 Button(targets.allSatisfy { $0.state == .failed } ? "Retry" : "Resume") { model.resume(ids) }
             }

@@ -16,6 +16,9 @@ public enum DownloadError: Error, Sendable, Equatable {
     case unsafeDestination(String)
     /// The cookies or credentials saved for this download could not be read back.
     case credentialsUnavailable
+    /// The app may not write to this folder (`EPERM`/`EACCES`). Under the App Sandbox this is what a folder looks like
+    /// once the access the user granted is gone, so the app offers to grant it again instead of a bare "file error".
+    case folderAccessDenied(String)
 
     /// Whether a fresh attempt of the same request may succeed.
     public var isRetryable: Bool {
@@ -65,6 +68,8 @@ extension DownloadError: LocalizedError {
         case .unsafeDestination(let why): String(localized: "Unsafe destination: \(why)", bundle: .module)
         case .credentialsUnavailable:
             String(localized: "The cookies or credentials saved for this download could not be read (the keychain may be locked or the entry was removed). Remove the download and add it again.", bundle: .module)
+        case .folderAccessDenied(let folder):
+            String(localized: "FetchThings doesn’t have permission to save to “\((folder as NSString).lastPathComponent)”. Grant access to the folder, then try again.", bundle: .module)
         }
     }
 }
@@ -74,6 +79,16 @@ extension DownloadError {
     /// system call, since those can overwrite it.
     static func posix(_ action: String, _ code: Int32) -> DownloadError {
         .fileSystem("\(action): \(String(cString: strerror(code)))")
+    }
+
+    /// Like `posix`, but a permission error in `folder` becomes `folderAccessDenied`.
+    static func posix(_ action: String, _ code: Int32, in folder: URL) -> DownloadError {
+        code == EPERM || code == EACCES ? .folderAccessDenied(folder.path) : posix(action, code)
+    }
+
+    /// Why a download failed, when the app can do something about it beyond showing the message.
+    var failureKind: FailureKind? {
+        if case .folderAccessDenied = self { .folderAccessDenied } else { nil }
     }
 
     /// Translates whatever URLSession or the file layer threw into the engine's vocabulary.

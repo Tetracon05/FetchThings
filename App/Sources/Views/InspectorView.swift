@@ -68,9 +68,15 @@ private struct DetailForm: View {
                     }
                     if let failure = download.failure {
                         DetailRow(title: Text("Error"), stacked: true) {
-                            Text(failure)
-                                .foregroundStyle(.red)
-                                .textSelection(.enabled)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(failure)
+                                    .foregroundStyle(.red)
+                                    .textSelection(.enabled)
+                                if model.needsFolderAccess(download) {
+                                    Button("Grant Access to Folder…") { model.grantFolderAccess([download.id]) }
+                                        .glassButton()
+                                }
+                            }
                         }
                     }
                 }

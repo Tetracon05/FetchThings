@@ -2,9 +2,14 @@ import DownloadKit
 import Foundation
 
 extension URL {
-    /// The file path as people write it: `~/Downloads`, not `/Users/name/Downloads`.
+    /// The file path as people write it: `~/Downloads`, not `/Users/name/Downloads`. Shortened against the user's real
+    /// home folder: in the sandbox `abbreviatingWithTildeInPath` only knows the app's container.
     var displayPath: String {
-        (path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
+        let path = path(percentEncoded: false)
+        let home = UserFolders.homePath
+        if path == home || path == home + "/" { return "~" }
+        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
+        return (path as NSString).abbreviatingWithTildeInPath
     }
 
     /// The file name this address names, the way the engine will save it: the last part of the path (already
