@@ -75,6 +75,9 @@ final class AppSettings {
         }
     }
 
+    /// The folders outside Downloads the app may save into (see `FolderAccess`). Kept beside the settings, in the same
+    /// defaults, so tests and sandbox runs get a throwaway one too.
+    @ObservationIgnored let folderAccess: FolderAccess
     @ObservationIgnored private let defaults: UserDefaults
 
     private enum Key {
@@ -95,9 +98,8 @@ final class AppSettings {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? URL(filePath: NSHomeDirectory()).appending(path: "Downloads")
-        downloadFolder = defaults.string(forKey: Key.folder).map { URL(filePath: $0, directoryHint: .isDirectory) } ?? downloads
+        folderAccess = FolderAccess(defaults: defaults)
+        downloadFolder = defaults.string(forKey: Key.folder).map { URL(filePath: $0, directoryHint: .isDirectory) } ?? Self.defaultDownloadFolder
         segmentCount = Self.segmentRange.clamp(defaults.object(forKey: Key.segments) as? Int ?? 8)
         maxConcurrentDownloads = Self.concurrencyRange.clamp(defaults.object(forKey: Key.concurrent) as? Int ?? 3)
         // High (unlimited) unless the user chose otherwise: that is how the app behaved before modes existed.
@@ -109,6 +111,13 @@ final class AppSettings {
         detectClipboard = defaults.bool(forKey: Key.clipboard)
         defaultUserAgent = defaults.string(forKey: Key.userAgent) ?? ""
         language = defaults.string(forKey: Key.language).flatMap(AppLanguage.init(rawValue:)) ?? .system
+    }
+
+    /// Downloads. In the sandbox this is a link inside the container to the real `~/Downloads`, which the Downloads
+    /// entitlement lets the app write to.
+    static var defaultDownloadFolder: URL {
+        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? URL(filePath: NSHomeDirectory()).appending(path: "Downloads", directoryHint: .isDirectory)
     }
 
     /// The limit of a mode in KB/s; 0 (unlimited) for High.

@@ -1,9 +1,7 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {
-
-    },
+    "" : {},
     "%@ KB/s" : {
       "localizations" : {
         "tr" : {
@@ -497,6 +495,26 @@
         }
       }
     },
+    "Choose “%@” or a folder that contains it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” klasörünü ya da onu içeren bir klasörü seçin."
+          }
+        }
+      }
+    },
+    "Choose “%@” so FetchThings can save downloads in it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FetchThings’in indirmeleri kaydedebilmesi için “%@” klasörünü seçin."
+          }
+        }
+      }
+    },
     "Choose…" : {
       "localizations" : {
         "tr" : {
@@ -797,6 +815,16 @@
         }
       }
     },
+    "Downloads Go to the Downloads Folder" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İndirmeler İndirilenler Klasörüne Kaydedilecek"
+          }
+        }
+      }
+    },
     "Downloads at once" : {
       "localizations" : {
         "tr" : {
@@ -897,6 +925,16 @@
         }
       }
     },
+    "FetchThings can no longer save to “%@”. To use it again, choose it in Settings." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FetchThings artık “%@” klasörüne kaydedemiyor. Yeniden kullanmak için Ayarlar’dan seçin."
+          }
+        }
+      }
+    },
     "FetchThings must relaunch to change its language." : {
       "localizations" : {
         "tr" : {
@@ -983,6 +1021,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Genel"
+          }
+        }
+      }
+    },
+    "Grant Access" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erişim İzni Ver"
+          }
+        }
+      }
+    },
+    "Grant Access to Folder…" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klasöre Erişim İzni Ver…"
           }
         }
       }
@@ -1880,6 +1938,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sistem varsayılanı"
+          }
+        }
+      }
+    },
+    "That Folder Doesn’t Hold These Downloads" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Klasörde Bu İndirmeler Yok"
           }
         }
       }

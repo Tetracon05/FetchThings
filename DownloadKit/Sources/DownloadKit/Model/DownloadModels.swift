@@ -115,6 +115,8 @@ public struct DownloadRecord: Codable, Sendable, Identifiable, Equatable {
     public var etag: String?
     public var lastModified: String?
     public var failure: String?
+    /// What kind of failure `failure` describes, when the app can act on it. (Optional so older job files still load.)
+    public var failureKind: FailureKind?
     public var createdAt: Date
     public var completedAt: Date?
     public var sequence: Int
@@ -206,6 +208,7 @@ public struct DownloadSnapshot: Sendable, Identifiable, Equatable {
     public var activeConnections: Int
     public var segments: [SegmentSnapshot]
     public var failure: String?
+    public var failureKind: FailureKind?
     public var createdAt: Date
     public var completedAt: Date?
     public var speedLimit: Int64?
@@ -230,6 +233,7 @@ public struct DownloadSnapshot: Sendable, Identifiable, Equatable {
         activeConnections: Int = 0,
         segments: [SegmentSnapshot] = [],
         failure: String? = nil,
+        failureKind: FailureKind? = nil,
         createdAt: Date = Date(),
         completedAt: Date? = nil,
         speedLimit: Int64? = nil,
@@ -251,6 +255,7 @@ public struct DownloadSnapshot: Sendable, Identifiable, Equatable {
         self.activeConnections = activeConnections
         self.segments = segments
         self.failure = failure
+        self.failureKind = failureKind
         self.createdAt = createdAt
         self.completedAt = completedAt
         self.speedLimit = speedLimit
@@ -267,6 +272,12 @@ public struct DownloadSnapshot: Sendable, Identifiable, Equatable {
     }
 
     public var supportsResume: Bool { mode == .segmented }
+}
+
+/// A failure the app can offer a remedy for, beyond showing its message.
+public enum FailureKind: String, Codable, Sendable {
+    /// The download folder cannot be written to: under the App Sandbox, its access was never granted or has been lost.
+    case folderAccessDenied
 }
 
 public enum DownloadEvent: Sendable {

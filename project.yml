@@ -53,6 +53,9 @@ targets:
         CFBundleLocalizations: [en, tr]
         LSApplicationCategoryType: public.app-category.utilities
         LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
+        # Only exempt encryption: system TLS (URLSession) and CryptoKit hashing for checksums. Without the key every
+        # upload to App Store Connect waits on an export compliance question.
+        ITSAppUsesNonExemptEncryption: false
         NSHumanReadableCopyright: "© 2026 Oğuz Karagöz"
         # A download manager has to fetch plain http:// links.
         NSAppTransportSecurity:
@@ -79,12 +82,19 @@ targets:
               default: Add to FetchThings
             NSMessage: addDownloads
             NSPortName: FetchThings
-            NSSendTypes: [NSStringPboardType, public.utf8-plain-text]
-    entitlements:
-      path: App/FetchThings.entitlements
-      properties:
-        com.apple.security.app-sandbox: false
+            NSSendTypes: [public.utf8-plain-text]
+    # The Mac App Store requires the App Sandbox. App/FetchThings.entitlements (Release) asks for: the sandbox, outgoing
+    # connections, Downloads, folders the user picks and bookmarks of them (`FolderAccess` keeps a picked folder across
+    # launches). Nothing else: no server, no Apple Events, no temporary exceptions. App/FetchThings-Debug.entitlements adds
+    # `network.server`, because the app tests run inside the app and start a local HTTP server (`TinyHTTPServer`), which
+    # the sandbox refuses without it; Release never listens, so it must not ask for it. Both files are kept by hand
+    # (XcodeGen's `entitlements:` key would set one file for every configuration); keep them in step.
     settings:
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: App/FetchThings-Debug.entitlements
+        Release:
+          CODE_SIGN_ENTITLEMENTS: App/FetchThings.entitlements
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.oguzkaragoz.FetchThings
         PRODUCT_NAME: FetchThings

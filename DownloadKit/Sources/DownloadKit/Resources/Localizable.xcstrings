@@ -222,6 +222,23 @@
           }
         }
       }
+    },
+    "FetchThings doesn’t have permission to save to “%@”. Grant access to the folder, then try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FetchThings doesn’t have permission to save to “%@”. Grant access to the folder, then try again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FetchThings’in “%@” klasörüne kaydetme izni yok. Klasöre erişim izni verip yeniden deneyin."
+          }
+        }
+      }
     }
   }
 }
