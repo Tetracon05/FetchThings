@@ -58,7 +58,16 @@ actor FakeEngine: DownloadEngine {
 
     func sendNetwork(_ state: NetworkState) { networkContinuation?.yield(state) }
 
-    func send(_ event: DownloadEvent) { continuation?.yield(event) }
+    func send(_ event: DownloadEvent) {
+        switch event {
+        case .snapshot(let snapshot): known[snapshot.id] = snapshot
+        case .removed(let id): known[id] = nil
+        }
+        continuation?.yield(event)
+    }
+    /// What `send` has reported, as the engine would know it.
+    private var known: [DownloadID: DownloadSnapshot] = [:]
+    func allSnapshots() async -> [DownloadSnapshot] { Array(known.values) }
     func failAdds(forHost host: String) { failingHosts.insert(host) }
 }
 

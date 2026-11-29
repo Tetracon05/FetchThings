@@ -344,6 +344,35 @@ struct ReviewRegressionTests {
         #expect(!DownloadError.credentialsUnavailable.isRetryable)
     }
 
+    // MARK: Folder access
+
+    /// Under the App Sandbox a folder whose access was lost answers `EPERM`; a read-only folder (`EACCES`) is the same
+    /// case outside it. Either must fail as `folderAccessDenied`, marked so the app can offer to grant access again.
+    @Test func aFolderThatCannotBeWrittenFailsAsFolderAccessDenied() async throws {
+        let env = try TestEnvironment(); defer { env.cleanup() }
+        let server = try await MockHTTPServer.start { MockResource(size: 50_000).response(for: $0) }; defer { server.stop() }
+        let manager = env.makeManager()
+        let id = try await manager.add(env.newDownload(server.url(), segments: 1) { $0.startPaused = true })
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: env.downloads.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: env.downloads.path) }
+        await manager.resume(id)
+        let failed = await waitForCompletion(manager, id)
+
+        #expect(failed.state == .failed)
+        #expect(failed.failureKind == .folderAccessDenied)
+        #expect(failed.failure == DownloadError.folderAccessDenied(DestinationResolver.canonical(env.downloads).path).errorDescription)
+        #expect(!DownloadError.folderAccessDenied("/x").isRetryable)
+
+        // Once the folder can be written again, a retry clears the mark and finishes.
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: env.downloads.path)
+        await manager.resume(id)
+        let done = await waitForCompletion(manager, id)
+        #expect(done.state == .completed, "\(done.failure ?? "")")
+        #expect(done.failureKind == nil)
+        await manager.shutdown()
+    }
+
     @Test func downloadsWithoutSecretsAreUnaffectedByAnEmptySecretStore() async throws {
         let env = try TestEnvironment(); defer { env.cleanup() }
         let resource = MockResource(size: 30_000)

@@ -6,6 +6,8 @@ protocol DownloadEngine: Sendable {
     func load() async throws
     func shutdown() async
     func events() async -> AsyncStream<DownloadEvent>
+    /// Every download the engine knows about now.
+    func allSnapshots() async -> [DownloadSnapshot]
     @discardableResult func add(_ request: NewDownload) async throws -> DownloadID
     func pause(_ id: DownloadID) async
     func resume(_ id: DownloadID) async

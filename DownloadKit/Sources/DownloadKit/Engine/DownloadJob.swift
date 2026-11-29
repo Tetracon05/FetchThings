@@ -72,6 +72,7 @@ actor DownloadJob {
     func start() -> Bool {
         guard runTask == nil, record.state == .queued else { return false }
         record.failure = nil
+        record.failureKind = nil
         runTask = Task { await self.run() }
         return true
     }
@@ -94,6 +95,7 @@ actor DownloadJob {
         guard runTask == nil, record.state == .paused || record.state == .failed else { return }
         record.state = .queued
         record.failure = nil
+        record.failureKind = nil
         await publish(persist: true)
     }
 
@@ -146,6 +148,7 @@ actor DownloadJob {
             activeConnections: running ? (downloader?.activeConnections ?? 0) : 0,
             segments: downloader?.segmentSnapshots() ?? record.segments.map { SegmentSnapshot($0, isActive: false) },
             failure: record.failure,
+            failureKind: record.failureKind,
             createdAt: record.createdAt,
             completedAt: record.completedAt,
             speedLimit: record.options.speedLimit,
@@ -166,6 +169,7 @@ actor DownloadJob {
             guard let failure = DownloadError.map(error) as? DownloadError else { return }
             record.state = .failed
             record.failure = failure.errorDescription ?? "\(failure)"
+            record.failureKind = failure.failureKind
             downloader = nil
             runTask = nil // before publishing, so an immediate retry is accepted
             await publish(persist: true)
@@ -349,6 +353,7 @@ actor DownloadJob {
         record.segments = []
         record.completedAt = Date()
         record.failure = nil
+        record.failureKind = nil
         downloader = nil
         record.state = .completed
         runTask = nil

@@ -13,7 +13,10 @@ final class PartFile: Sendable {
     init(url: URL, size: Int64?) throws {
         self.url = url
         let descriptor = open(url.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o644)
-        guard descriptor >= 0 else { throw DownloadError.posix("open \(url.lastPathComponent)", errno) }
+        guard descriptor >= 0 else {
+            let code = errno
+            throw DownloadError.posix("open \(url.lastPathComponent)", code, in: url.deletingLastPathComponent())
+        }
         if let size {
             var info = stat()
             if fstat(descriptor, &info) == 0, info.st_size != size {

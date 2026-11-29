@@ -54,15 +54,28 @@ final class AppModel {
     @ObservationIgnored var isAppActive: () -> Bool = { NSApp?.isActive == true }
     /// Moves a finished file to the Trash. Replaceable for tests.
     @ObservationIgnored var trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
-    /// Opens a second instance of FetchThings and quits this one, through the app's normal termination (so running
-    /// transfers are stopped the same way quitting does). Used after a setting that only applies at launch (the
-    /// language) changes. Replaceable for tests, which must never actually relaunch.
-    @ObservationIgnored var relaunch: () -> Void = {
+    /// Opens a second instance of FetchThings (see `relaunch`). Replaceable for tests, which must never actually
+    /// open one.
+    @ObservationIgnored var openNewInstance: () async -> Void = {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, _ in
-            DispatchQueue.main.async { NSApp?.terminate(nil) }
-        }
+        _ = try? await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
+    }
+    /// Quits the app. Replaceable for tests.
+    @ObservationIgnored var terminate: () -> Void = { NSApp?.terminate(nil) }
+    /// Asks where the folder of a download that lost its access is, starting at that folder; `nil` if cancelled.
+    /// Replaceable for tests.
+    @ObservationIgnored var chooseFolderForAccess: (URL) -> URL? = { folder in
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = false
+        // With nothing selected, the panel's button chooses the folder it shows: the download's own folder.
+        panel.directoryURL = folder
+        panel.prompt = String(localized: "Grant Access")
+        panel.message = String(localized: "Choose “\(folder.lastPathComponent)” so FetchThings can save downloads in it.")
+        return panel.runModal() == .OK ? panel.url : nil
     }
 
     @ObservationIgnored private let inbox = EventInbox()
@@ -88,7 +101,9 @@ final class AppModel {
         let inbox = inbox
         // Not on the main actor: draining the engine's stream must not depend on the UI keeping up.
         tasks.append(Task.detached { [weak self] in
-            // Limits first: restored downloads start the moment they are loaded and must already be throttled.
+            // Folders and limits first: restored downloads start the moment they are loaded, so their folders must
+            // already be open (under the sandbox) and their speed already limited.
+            await self?.prepareFolders()
             await self?.applyEngineSettings()
             do { try await engine.load() } catch { await self?.reportRestoreFailure(error) }
             for await event in await engine.events() { inbox.put(event) }
@@ -116,6 +131,17 @@ final class AppModel {
 
     private func reportRestoreFailure(_ error: any Error) {
         alert = AlertMessage(title: String(localized: "Couldn’t Restore Downloads"), message: error.localizedDescription)
+    }
+
+    /// Starts quitting this instance and opening a new one, after a setting that only applies at launch (the language)
+    /// changed. The transfers are stopped first, as quitting does, and only then is the new instance opened: it loads
+    /// the same job files at once, and two instances writing them would undo each other's progress.
+    func relaunch() {
+        Task {
+            await shutdown()
+            await openNewInstance()
+            terminate()
+        }
     }
 
     /// Stops following the engine and stops running transfers, keeping their progress.
@@ -304,6 +330,7 @@ final class AppModel {
                 }
                 await engine.remove(target.id, deleteFiles: false)
             }
+            await forgetUnusedFolders()
         }
     }
 
@@ -344,6 +371,72 @@ final class AppModel {
         }
         guard !urls.isEmpty else { return }
         NSWorkspace.shared.activateFileViewerSelecting(urls)
+    }
+
+    // MARK: Folders
+
+    /// Reopens the folders the user chose before (see `FolderAccess`), and goes back to Downloads when the folder in
+    /// Settings is out of reach (its access is gone and cannot be restored), so new downloads do not all fail.
+    func prepareFolders() {
+        let access = settings.folderAccess
+        access.restore()
+        guard !access.canWrite(to: settings.downloadFolder) else { return }
+        log.info("The download folder is out of reach; using Downloads")
+        let lost = settings.downloadFolder
+        settings.downloadFolder = AppSettings.defaultDownloadFolder
+        draft.folder = settings.downloadFolder
+        alert = AlertMessage(
+            title: String(localized: "Downloads Go to the Downloads Folder"),
+            message: String(localized: "FetchThings can no longer save to “\(lost.lastPathComponent)”. To use it again, choose it in Settings.")
+        )
+    }
+
+    /// The download folder in Settings, picked in an open panel.
+    func chooseDownloadFolder(_ url: URL) {
+        settings.folderAccess.grant(url)
+        settings.downloadFolder = url
+        Task { await forgetUnusedFolders() }
+    }
+
+    /// The folder for the downloads in the Add sheet, picked in an open panel.
+    func chooseDraftFolder(_ url: URL) {
+        settings.folderAccess.grant(url)
+        draft.folder = url
+    }
+
+    /// Whether a download failed because its folder cannot be written to, which granting access again can fix.
+    func needsFolderAccess(_ download: DownloadSnapshot) -> Bool {
+        download.state == .failed && download.failureKind == .folderAccessDenied
+    }
+
+    /// Asks the user to choose the folder of downloads that lost access to it, then retries every download that was
+    /// waiting on that folder. Downloads in other folders are left for their own turn.
+    func grantFolderAccess(_ ids: Set<DownloadID>) {
+        guard let folder = ordered(ids).first(where: needsFolderAccess)?.destinationDirectory,
+              let chosen = chooseFolderForAccess(folder) else { return }
+        let chosenPath = FolderAccess.canonicalPath(of: chosen)
+        let covered = downloads.values.filter {
+            needsFolderAccess($0) && FolderAccess.path(FolderAccess.canonicalPath(of: $0.destinationDirectory), isInside: chosenPath)
+        }
+        guard !covered.isEmpty else {
+            alert = AlertMessage(
+                title: String(localized: "That Folder Doesn’t Hold These Downloads"),
+                message: String(localized: "Choose “\(folder.lastPathComponent)” or a folder that contains it.")
+            )
+            return
+        }
+        settings.folderAccess.grant(chosen)
+        let targets = covered.map(\.id)
+        Task { for id in targets { await engine.resume(id) } }
+    }
+
+    /// Drops the access to folders no download and no setting uses any more. Asks the engine, not `downloads`: right
+    /// after launch the list may not have arrived yet, and dropping every folder then would be wrong.
+    private func forgetUnusedFolders() async {
+        var inUse = Set(await engine.allSnapshots().map { FolderAccess.canonicalPath(of: $0.destinationDirectory) })
+        inUse.insert(FolderAccess.canonicalPath(of: settings.downloadFolder))
+        inUse.insert(FolderAccess.canonicalPath(of: draft.folder))
+        settings.folderAccess.forget(allExcept: inUse)
     }
 
     func open(_ download: DownloadSnapshot) {

@@ -9,8 +9,12 @@ enum AppEnvironment {
     /// UI testing only: in sandbox mode, `FETCHTHINGS_APPEARANCE=dark|light` forces an appearance without touching the
     /// system's settings.
     static var forcedAppearance: NSAppearance? {
+        #if DEBUG
         guard sandboxDirectory != nil, let name = ProcessInfo.processInfo.environment["FETCHTHINGS_APPEARANCE"] else { return nil }
         return NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
+        #else
+        return nil
+        #endif
     }
 
     static var isRunningTests: Bool {
@@ -19,10 +23,20 @@ enum AppEnvironment {
             || NSClassFromString("XCTestCase") != nil
     }
 
-    /// For driving the app by hand or by script: `FETCHTHINGS_SANDBOX=<folder>` keeps the job list, downloaded files,
-    /// secrets and settings away from the real ones (jobs in `<folder>/Jobs`, files in `<folder>/Downloads`).
+    /// For driving the app by hand or by script (Debug builds only): `FETCHTHINGS_SANDBOX=<folder>` keeps the job list,
+    /// downloaded files, secrets and settings away from the real ones (jobs in `<folder>/Jobs`, files in
+    /// `<folder>/Downloads`). Under the App Sandbox the app can only write inside its container, so the folder must be
+    /// there (for example `~/Library/Containers/<bundle id>/Data/tmp/run1`); a relative path is taken inside the
+    /// container's temporary folder.
     static var sandboxDirectory: URL? {
-        ProcessInfo.processInfo.environment["FETCHTHINGS_SANDBOX"].map { URL(filePath: $0, directoryHint: .isDirectory) }
+        #if DEBUG
+        guard let path = ProcessInfo.processInfo.environment["FETCHTHINGS_SANDBOX"], !path.isEmpty else { return nil }
+        return path.hasPrefix("/")
+            ? URL(filePath: path, directoryHint: .isDirectory)
+            : URL(filePath: NSTemporaryDirectory()).appending(path: path, directoryHint: .isDirectory)
+        #else
+        return nil
+        #endif
     }
 
     static func makeModel() -> AppModel {
@@ -61,9 +75,11 @@ enum AppEnvironment {
     /// anything else is online), so a screenshot run can change it without touching the Mac's real connection.
     private static func networkMonitor() -> (any NetworkMonitoring)? {
         if isRunningTests { return nil }
+        #if DEBUG
         if sandboxDirectory != nil, let path = ProcessInfo.processInfo.environment["FETCHTHINGS_NETWORK_FILE"] {
             return FileNetworkMonitor(file: URL(filePath: path))
         }
+        #endif
         return SystemNetworkMonitor()
     }
 }

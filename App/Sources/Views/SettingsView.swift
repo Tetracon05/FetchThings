@@ -73,7 +73,7 @@ private struct GeneralSettings: View {
         }
         .padding(.vertical, 8)
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
-            if case .success(let url) = result { settings.downloadFolder = url }
+            if case .success(let url) = result { model.chooseDownloadFolder(url) }
         }
         .onChange(of: settings.maxConcurrentDownloads) { Task { await model.applyEngineSettings() } }
         .onChange(of: settings.language) { showRelaunchPrompt = true }

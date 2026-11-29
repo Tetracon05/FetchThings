@@ -9,6 +9,8 @@ enum DestinationResolver {
         }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch let error as CocoaError where error.code == .fileWriteNoPermission {
+            throw DownloadError.folderAccessDenied(directory.path)
         } catch {
             throw DownloadError.fileSystem("cannot create \(directory.path): \(error.localizedDescription)")
         }
@@ -69,8 +71,8 @@ enum DestinationResolver {
                     throw DownloadError.fileSystem("cannot move into place: \(error.localizedDescription)")
                 }
                 return candidate
-            default:
-                throw DownloadError.posix("cannot move into place", errno)
+            case let code:
+                throw DownloadError.posix("cannot move into place", code, in: directory)
             }
         }
         throw DownloadError.fileSystem("no free file name for \(name)")

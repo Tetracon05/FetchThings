@@ -1,3 +1,4 @@
+#if DEBUG
 import DownloadKit
 import Foundation
 
@@ -39,3 +40,4 @@ final class FileNetworkMonitor: NetworkMonitoring {
         }
     }
 }
+#endif
