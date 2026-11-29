@@ -11,6 +11,11 @@ options:
 packages:
   DownloadKit:
     path: DownloadKit
+  # In-app updates for the copy downloaded from GitHub (`FetchThingsDirect` only; never in the App Store build). Pinned:
+  # the release workflow uses the tools from the same version to sign the appcast.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 
 settings:
   base:
@@ -31,8 +36,10 @@ settings:
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 
-targets:
-  FetchThings:
+targetTemplates:
+  # Everything the two app targets share. They build the same app from the same sources; they differ in how it is
+  # distributed and updated.
+  FetchThingsApp:
     type: application
     platform: macOS
     sources:
@@ -44,9 +51,21 @@ targets:
     dependencies:
       - package: DownloadKit
         product: DownloadKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.oguzkaragoz.FetchThings
+        PRODUCT_NAME: FetchThings
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_APPICON_NAME: FetchThings
+        COMBINE_HIDPI_IMAGES: YES
+
+targets:
+  # The Mac App Store build. Updated by the App Store, so it has no updater of its own (App Review rejects one).
+  FetchThings:
+    templates: [FetchThingsApp]
     info:
       path: App/Info.plist
-      properties:
+      properties: &appInfo
         CFBundleDisplayName: FetchThings
         CFBundleDevelopmentRegion: en
         # The app's languages; add a language here and translate it in the String Catalogs.
@@ -95,12 +114,36 @@ targets:
           CODE_SIGN_ENTITLEMENTS: App/FetchThings-Debug.entitlements
         Release:
           CODE_SIGN_ENTITLEMENTS: App/FetchThings.entitlements
+          # The Mac App Store provisioning profile, by name; empty for local builds. The release workflow passes
+          # MAS_PROVISIONING_PROFILE instead of setting PROVISIONING_PROFILE_SPECIFIER on the command line, which would
+          # also reach the Swift package targets and fail them ("does not support provisioning profiles").
+          PROVISIONING_PROFILE_SPECIFIER: $(MAS_PROVISIONING_PROFILE)
+
+  # The build for the .dmg on GitHub releases: the same app plus Sparkle for in-app updates (`Updater`, compiled under
+  # DIRECT_DISTRIBUTION), signed with Developer ID and notarized by the release workflow. Its product is also named
+  # FetchThings.app, so build it into its own derived data folder (the workflow does) or it replaces the App Store build
+  # that the tests are hosted in.
+  FetchThingsDirect:
+    templates: [FetchThingsApp]
+    dependencies: # added to the template's DownloadKit
+      - package: Sparkle
+        product: Sparkle
+    info:
+      path: App/Info-Direct.plist
+      properties:
+        <<: *appInfo
+        # The appcast the release workflow attaches to every GitHub release; `latest/download` always points at the
+        # newest one.
+        SUFeedURL: https://github.com/Tetracon05/FetchThings/releases/latest/download/appcast.xml
+        # The public half of the EdDSA key that signs updates; the private half is the SPARKLE_ED_PRIVATE_KEY secret.
+        SUPublicEDKey: $(SPARKLE_PUBLIC_ED_KEY)
+        # Sandboxed: Sparkle installs through its Installer Launcher XPC service.
+        SUEnableInstallerLauncherService: true
+    settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.oguzkaragoz.FetchThings
-        PRODUCT_NAME: FetchThings
-        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        ASSETCATALOG_COMPILER_APPICON_NAME: FetchThings
-        COMBINE_HIDPI_IMAGES: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) DIRECT_DISTRIBUTION
+        CODE_SIGN_ENTITLEMENTS: App/FetchThings-Direct.entitlements
+        SPARKLE_PUBLIC_ED_KEY: "Mj6HQMaZtuiimCalpyBNLEzCq+G0TjIka8SlYmWzO/E="
 
   FetchThingsTests:
     type: bundle.unit-test
@@ -127,3 +170,11 @@ schemes:
       config: Debug
       targets:
         - FetchThingsTests
+  FetchThingsDirect:
+    build:
+      targets:
+        FetchThingsDirect: all
+    run:
+      config: Debug
+    archive:
+      config: Release

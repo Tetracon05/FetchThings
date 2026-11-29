@@ -70,6 +70,9 @@ private struct GeneralSettings: View {
                         .toggleStyle(.switch)
                 }
             }
+            #if DIRECT_DISTRIBUTION
+            UpdateSettings(updater: .shared)
+            #endif
         }
         .padding(.vertical, 8)
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in

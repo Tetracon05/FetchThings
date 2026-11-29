@@ -11,6 +11,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let appearance = AppEnvironment.forcedAppearance { NSApp.appearance = appearance }
         // Not tied to the window: downloads resume and are observed even if the window never appears.
         AppModel.shared.start()
+        #if DIRECT_DISTRIBUTION
+        _ = Updater.shared // starts Sparkle's scheduled checks
+        #endif
     }
 
     /// Links and text files dropped on the Dock icon, files opened with the app, and `fetchthings://` links.
