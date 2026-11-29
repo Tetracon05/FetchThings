@@ -67,6 +67,11 @@ targets:
       path: App/Info.plist
       properties: &appInfo
         CFBundleDisplayName: FetchThings
+        # Without these XcodeGen writes a literal 1.0 and 1, and the version the release workflow passes in
+        # (MARKETING_VERSION, CURRENT_PROJECT_VERSION) never reaches the app: every release would be build 1, which
+        # App Store Connect refuses the second time and Sparkle never sees as newer.
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleDevelopmentRegion: en
         # The app's languages; add a language here and translate it in the String Catalogs.
         CFBundleLocalizations: [en, tr]

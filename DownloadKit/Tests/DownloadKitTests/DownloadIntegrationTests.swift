@@ -168,7 +168,10 @@ struct DownloadIntegrationTests {
         let starts = server.dataRequests.compactMap { $0.range?.start }
         #expect(starts.first == 0)
         #expect(starts.dropFirst().allSatisfy { $0 > 0 }, "retries continue where the data stopped, not from zero: \(starts)")
-        #expect(server.bodyBytesSent < size * 3 / 2, "no large re-download (sent \(server.bodyBytesSent) for \(size))")
+        #expect(zip(starts, starts.dropFirst()).allSatisfy { $0 < $1 }, "every retry starts further on: \(starts)")
+        // The server closes each dropped connection abruptly, so bytes still in flight are lost on the way; on a slow
+        // machine (the CI runner) that was most of each 100 000. A dropped connection can waste at most what it carried.
+        #expect(server.bodyBytesSent <= size + 4 * 100_000, "no re-download beyond the dropped bytes (sent \(server.bodyBytesSent) for \(size))")
     }
 
     @Test func doesNotRetryPermanentErrors() async throws {
