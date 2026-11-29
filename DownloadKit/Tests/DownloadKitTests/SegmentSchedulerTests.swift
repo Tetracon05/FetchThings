@@ -75,7 +75,7 @@ struct SegmentSchedulerTests {
         let s = scheduler(total: Int64(total), segments: 3, minSplit: 1000)
         let coverage = Mutex([UInt8](repeating: 0, count: total))
 
-        DispatchQueue.concurrentPerform(iterations: 8) { worker in
+        @Sendable func work(_ worker: Int) {
             while let index = s.claim() {
                 while let attempt = s.prepareAttempt(index) {
                     _ = attempt
@@ -90,6 +90,18 @@ struct SegmentSchedulerTests {
                 s.release(index)
             }
         }
+
+        // Real threads, not `concurrentPerform`: that runs only as many workers at once as there are cores, and on the
+        // CI runner the workers that ran took one segment each and never stole (three segments, no extra ones).
+        let workers = DispatchGroup()
+        for worker in 0..<8 {
+            workers.enter()
+            Thread {
+                defer { workers.leave() }
+                work(worker)
+            }.start()
+        }
+        workers.wait()
 
         let counts = coverage.withLock { $0 }
         #expect(counts.allSatisfy { $0 == 1 }, "every byte must be written exactly once")
