@@ -664,7 +664,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.oguzkaragoz.FetchThings;
 				PRODUCT_NAME = FetchThings;
 				SDKROOT = macosx;
-				SPARKLE_PUBLIC_ED_KEY = "";
+				SPARKLE_PUBLIC_ED_KEY = "Mj6HQMaZtuiimCalpyBNLEzCq+G0TjIka8SlYmWzO/E=";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DIRECT_DISTRIBUTION";
 			};
 			name = Debug;
@@ -767,7 +767,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.oguzkaragoz.FetchThings;
 				PRODUCT_NAME = FetchThings;
 				SDKROOT = macosx;
-				SPARKLE_PUBLIC_ED_KEY = "";
+				SPARKLE_PUBLIC_ED_KEY = "Mj6HQMaZtuiimCalpyBNLEzCq+G0TjIka8SlYmWzO/E=";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DIRECT_DISTRIBUTION";
 			};
 			name = Release;

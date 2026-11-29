@@ -143,7 +143,7 @@ targets:
       base:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) DIRECT_DISTRIBUTION
         CODE_SIGN_ENTITLEMENTS: App/FetchThings-Direct.entitlements
-        SPARKLE_PUBLIC_ED_KEY: ""
+        SPARKLE_PUBLIC_ED_KEY: "Mj6HQMaZtuiimCalpyBNLEzCq+G0TjIka8SlYmWzO/E="
 
   FetchThingsTests:
     type: bundle.unit-test
