@@ -148,8 +148,14 @@ jobs:
             CODE_SIGN_IDENTITY="Developer ID Application" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             OTHER_CODE_SIGN_FLAGS="--timestamp --keychain $RUNNER_TEMP/build.keychain-db"
+          app=build/Direct.xcarchive/Products/Applications/FetchThings.app
+          # The version the release is named after must be the one in the app, or updates and uploads go wrong.
+          plist="$app/Contents/Info.plist"
+          if [[ "$(plutil -extract CFBundleShortVersionString raw "$plist")" != "$VERSION" || "$(plutil -extract CFBundleVersion raw "$plist")" != "$BUILD" ]]; then
+            echo "::error::The app's version is not $VERSION ($BUILD)"; exit 1
+          fi
           # Sparkle refuses every update without the public key, so a build without one must not ship.
-          key=$(plutil -extract SUPublicEDKey raw build/Direct.xcarchive/Products/Applications/FetchThings.app/Contents/Info.plist)
+          key=$(plutil -extract SUPublicEDKey raw "$plist")
           if [[ -z "$key" ]]; then
             echo "::error::SPARKLE_PUBLIC_ED_KEY is empty in project.yml"; exit 1
           fi
@@ -321,6 +327,11 @@ jobs:
             OTHER_CODE_SIGN_FLAGS="--keychain $RUNNER_TEMP/build.keychain-db"
           # The App Store build must not carry Sparkle or the direct build's entitlement exceptions.
           app=build/AppStore.xcarchive/Products/Applications/FetchThings.app
+          # The version the release is named after must be the one in the app, or updates and uploads go wrong.
+          plist="$app/Contents/Info.plist"
+          if [[ "$(plutil -extract CFBundleShortVersionString raw "$plist")" != "$VERSION" || "$(plutil -extract CFBundleVersion raw "$plist")" != "$BUILD" ]]; then
+            echo "::error::The app's version is not $VERSION ($BUILD)"; exit 1
+          fi
           if [[ -e "$app/Contents/Frameworks/Sparkle.framework" ]]; then
             echo "::error::Sparkle ended up in the App Store build"; exit 1
           fi
