@@ -188,9 +188,13 @@ struct ReviewRegressionTests {
         await manager.pauseAll()
 
         for id in ids { #expect(await manager.snapshot(id)?.state == .paused) }
+        // A request already on its way when the pause landed can still reach the server afterwards (on the slower CI
+        // runner one did): let those arrive first, then nothing more may come and nothing may leave the paused state.
+        try await Task.sleep(for: .milliseconds(500))
         let requests = server.requests.count
         try await Task.sleep(for: .milliseconds(300))
         #expect(server.requests.count == requests, "nothing may start while everything is paused")
+        for id in ids { #expect(await manager.snapshot(id)?.state == .paused, "still paused") }
 
         await manager.resumeAll()
         for (id, name) in zip(ids, ["a", "b", "c"]) {

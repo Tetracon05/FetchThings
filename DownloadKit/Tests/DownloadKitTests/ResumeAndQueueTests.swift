@@ -339,15 +339,19 @@ struct QueueTests {
         let start = await waitFor(manager, id, timeout: .seconds(60), "past the head start") { $0.receivedBytes >= 16_000_000 }
         let clock = ContinuousClock()
         let t0 = clock.now
-        let target = start.receivedBytes + limit * 4 // about four seconds' worth
-        let end = await waitFor(manager, id, timeout: .seconds(60), "four seconds' worth") { $0.receivedBytes >= target }
+        // Eight seconds: progress is sampled about four times a second, so each end of the window can be a quarter of a
+        // second off, and under load more; over four seconds that alone swung the result past the bounds below.
+        let target = start.receivedBytes + limit * 8
+        let end = await waitFor(manager, id, timeout: .seconds(60), "eight seconds' worth") { $0.receivedBytes >= target }
         let elapsed = clock.now - t0
         await manager.remove(id, deleteFiles: true)
 
         let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
         let rate = Double(end.receivedBytes - start.receivedBytes) / seconds
-        #expect(rate > Double(limit) * 0.8, "limit \(limit) B/s, sustained \(Int(rate)) B/s")
-        #expect(rate < Double(limit) * 1.25, "limit \(limit) B/s, sustained \(Int(rate)) B/s")
+        // Wide enough for a machine with every core busy (it measured 73-78 % of the limit then), narrow enough for what
+        // this guards against: a limit that barely limits (once ten times over) or connections left idle for minutes.
+        #expect(rate > Double(limit) * 0.65, "limit \(limit) B/s, sustained \(Int(rate)) B/s")
+        #expect(rate < Double(limit) * 1.35, "limit \(limit) B/s, sustained \(Int(rate)) B/s")
     }
 
     @Test func aLimitCanBeChangedWhileDownloading() async throws {
